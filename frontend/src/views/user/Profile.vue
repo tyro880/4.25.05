@@ -141,11 +141,21 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onActivated, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { userApi } from '../../api'
 
 const user = ref(JSON.parse(localStorage.getItem('user') || 'null'))
+
+watch(
+  () => localStorage.getItem('user'),
+  (newVal) => {
+    if (newVal) {
+      user.value = JSON.parse(newVal)
+    }
+  },
+  { immediate: true }
+)
 const orders = ref([])
 const loading = ref(false)
 const rechargeDialogVisible = ref(false)
@@ -201,6 +211,7 @@ const handleRecharge = async () => {
       ElMessage.success(`充值成功！已充值 ¥${rechargeForm.amount}`)
       rechargeDialogVisible.value = false
       fetchUserInfo()
+      fetchOrders()
     } else {
       ElMessage.error(res.data.message)
     }
@@ -212,6 +223,11 @@ const handleRecharge = async () => {
 }
 
 onMounted(() => {
+  fetchUserInfo()
+  fetchOrders()
+})
+
+onActivated(() => {
   fetchUserInfo()
   fetchOrders()
 })

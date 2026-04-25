@@ -54,8 +54,11 @@ def generate_bike_code():
     return ''.join(random.choices(string.digits, k=6))
 
 
+def get_local_now():
+    return datetime.now()
+
 def generate_order_no():
-    timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
+    timestamp = get_local_now().strftime('%Y%m%d%H%M%S')
     random_str = ''.join(random.choices(string.digits, k=4))
     return f'ORD{timestamp}{random_str}'
 
@@ -275,7 +278,7 @@ def start_ride():
         order_no=generate_order_no(),
         user_id=user_id,
         bike_id=bike.id,
-        start_time=datetime.utcnow(),
+        start_time=get_local_now(),
         status='active'
     )
     
@@ -305,7 +308,7 @@ def get_current_ride():
         return jsonify({'success': True, 'data': None})
     
     bike = Bike.query.get(order.bike_id)
-    now = datetime.utcnow()
+    now = get_local_now()
     duration = int((now - order.start_time).total_seconds() / 60)
     
     intervals = (duration + 29) // 30
@@ -337,7 +340,7 @@ def end_ride():
     bike = Bike.query.get(order.bike_id)
     user = User.query.get(user_id)
     
-    now = datetime.utcnow()
+    now = get_local_now()
     duration = int((now - order.start_time).total_seconds() / 60)
     if duration < 1:
         duration = 1
@@ -369,6 +372,71 @@ def end_ride():
             'duration': duration,
             'cost': cost,
             'balance': user.balance
+        }
+    })
+
+
+@app.route('/api/ride/report', methods=['POST'])
+def report_fault():
+    user_id = session.get('user_id')
+    if not user_id:
+        return jsonify({'success': False, 'message': '未登录', 'code': 401})
+    
+    data = request.get_json()
+    bike_code = data.get('bike_code')
+    reason = data.get('reason', '')
+    end_ride = data.get('end_ride', False)
+    
+    if not bike_code:
+        return jsonify({'success': False, 'message': '请提供车辆编号'})
+    
+    bike = Bike.query.filter_by(bike_code=bike_code).first()
+    if not bike:
+        return jsonify({'success': False, 'message': '车辆不存在'})
+    
+    bike.status = 'fault'
+    db.session.commit()
+    
+    if end_ride:
+        order = Order.query.filter_by(user_id=user_id, status='active').first()
+        if order and order.bike_id == bike.id:
+            user = User.query.get(user_id)
+            now = get_local_now()
+            duration = int((now - order.start_time).total_seconds() / 60)
+            if duration < 1:
+                duration = 1
+            
+            intervals = (duration + 29) // 30
+            cost = intervals * 1.0
+            
+            if user.balance >= cost:
+                user.balance -= cost
+                user.ride_count += 1
+                
+                order.end_time = now
+                order.duration = duration
+                order.cost = cost
+                order.status = 'completed'
+                
+                db.session.commit()
+                
+                return jsonify({
+                    'success': True,
+                    'message': '报修成功，行程已结束',
+                    'data': {
+                        'bike_code': bike_code,
+                        'order_ended': True,
+                        'cost': cost,
+                        'balance': user.balance
+                    }
+                })
+    
+    return jsonify({
+        'success': True,
+        'message': '报修成功，车辆已标记为故障',
+        'data': {
+            'bike_code': bike_code,
+            'order_ended': False
         }
     })
 
@@ -542,9 +610,13 @@ def admin_get_orders():
             'status': order.status
         })
     
-    today = datetime.utcnow().date()
+    today = get_local_now().date()
+    today_start = datetime.combine(today, datetime.min.time())
+    today_end = today_start + timedelta(days=1)
+    
     today_orders = Order.query.filter(
-        db.func.date(Order.start_time) == today,
+        Order.start_time >= today_start,
+        Order.start_time < today_end,
         Order.status == 'completed'
     ).all()
     today_income = sum(order.cost for order in today_orders)

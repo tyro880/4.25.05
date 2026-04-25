@@ -3,8 +3,16 @@
     <el-card class="map-card">
       <template #header>
         <div class="card-header">
-          <span>附近可用车辆</span>
-          <el-tag type="success" effect="plain">共 {{ bikes.length }} 辆可用</el-tag>
+          <div class="header-left">
+            <span>附近可用车辆</span>
+            <el-tag type="success" effect="plain">共 {{ bikes.length }} 辆可用</el-tag>
+          </div>
+          <div class="header-right">
+            <el-button type="primary" link @click="fetchBikes">
+              <el-icon style="vertical-align: middle;"><Refresh /></el-icon>
+              刷新
+            </el-button>
+          </div>
         </div>
       </template>
       
@@ -101,7 +109,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onUnmounted, onActivated, onDeactivated } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { bikeApi, rideApi } from '../../api'
@@ -111,6 +119,7 @@ const bikes = ref([])
 const selectedBike = ref(null)
 const dialogVisible = ref(false)
 const currentRide = ref(null)
+let refreshTimer = null
 
 const fetchBikes = async () => {
   try {
@@ -170,9 +179,38 @@ const goToRide = () => {
   })
 }
 
+const startRefreshTimer = () => {
+  stopRefreshTimer()
+  refreshTimer = setInterval(() => {
+    fetchBikes()
+    checkCurrentRide()
+  }, 5000)
+}
+
+const stopRefreshTimer = () => {
+  if (refreshTimer) {
+    clearInterval(refreshTimer)
+    refreshTimer = null
+  }
+}
+
 onMounted(() => {
   fetchBikes()
   checkCurrentRide()
+})
+
+onActivated(() => {
+  fetchBikes()
+  checkCurrentRide()
+  startRefreshTimer()
+})
+
+onDeactivated(() => {
+  stopRefreshTimer()
+})
+
+onUnmounted(() => {
+  stopRefreshTimer()
 })
 </script>
 
@@ -189,6 +227,17 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.header-right {
+  display: flex;
+  gap: 10px;
 }
 
 .map-wrapper {

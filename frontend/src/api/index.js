@@ -42,7 +42,12 @@ export const bikeApi = {
 export const rideApi = {
   start: (bikeCode) => api.post('/ride/start', { bike_code: bikeCode }),
   getCurrent: () => api.get('/ride/current'),
-  end: () => api.post('/ride/end')
+  end: () => api.post('/ride/end'),
+  reportFault: (bikeCode, reason, endRide) => api.post('/ride/report', { 
+    bike_code: bikeCode, 
+    reason: reason,
+    end_ride: endRide 
+  })
 }
 
 export const adminApi = {

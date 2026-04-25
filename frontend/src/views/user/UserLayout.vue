@@ -75,7 +75,7 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onMounted, onActivated, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { userApi } from '../../api'
@@ -84,6 +84,16 @@ const route = useRoute()
 const router = useRouter()
 
 const user = ref(JSON.parse(localStorage.getItem('user') || 'null'))
+
+watch(
+  () => localStorage.getItem('user'),
+  (newVal) => {
+    if (newVal) {
+      user.value = JSON.parse(newVal)
+    }
+  },
+  { immediate: true }
+)
 
 const activeMenu = computed(() => route.path)
 
@@ -130,6 +140,10 @@ const handleCommand = (command) => {
 }
 
 onMounted(() => {
+  fetchUserInfo()
+})
+
+onActivated(() => {
   fetchUserInfo()
 })
 </script>

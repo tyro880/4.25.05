@@ -112,6 +112,10 @@
         <el-divider />
         
         <div class="riding-actions">
+          <el-button type="warning" size="large" @click="showReportDialog">
+            <el-icon style="vertical-align: middle; margin-right: 8px;"><Warning /></el-icon>
+            车辆故障报修
+          </el-button>
           <el-button type="danger" size="large" :loading="endingLoading" @click="handleEndRide">
             <el-icon style="vertical-align: middle; margin-right: 8px;"><CircleClose /></el-icon>
             结束行程
@@ -119,6 +123,49 @@
         </div>
       </div>
     </el-card>
+    
+    <el-dialog
+      v-model="reportDialogVisible"
+      title="车辆故障报修"
+      width="500px"
+    >
+      <el-form :model="reportForm" label-width="80px">
+        <el-form-item label="车辆编号">
+          <el-input :value="currentRide?.bike_code" disabled />
+        </el-form-item>
+        <el-form-item label="故障类型">
+          <el-select v-model="reportForm.faultType" placeholder="请选择故障类型" style="width: 100%;">
+            <el-option label="刹车故障" value="brake" />
+            <el-option label="车锁故障" value="lock" />
+            <el-option label="电量不足" value="battery" />
+            <el-option label="车胎问题" value="tire" />
+            <el-option label="其他问题" value="other" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="故障描述">
+          <el-input
+            v-model="reportForm.reason"
+            type="textarea"
+            :rows="3"
+            placeholder="请详细描述故障情况（可选）"
+            maxlength="200"
+            show-word-limit
+          />
+        </el-form-item>
+        <el-form-item>
+          <el-checkbox v-model="reportForm.endRide">
+            同时结束当前行程（将按实际骑行时长计费）
+          </el-checkbox>
+        </el-form-item>
+      </el-form>
+      
+      <template #footer>
+        <el-button @click="reportDialogVisible = false">取消</el-button>
+        <el-button type="warning" :loading="reportLoading" @click="handleReportFault">
+          提交报修
+        </el-button>
+      </template>
+    </el-dialog>
     
     <el-dialog
       v-model="endDialogVisible"
@@ -164,11 +211,28 @@ const endingLoading = ref(false)
 const currentRide = ref(null)
 const endDialogVisible = ref(false)
 const endResult = ref(null)
+const reportDialogVisible = ref(false)
+const reportLoading = ref(false)
 let timer = null
 
 const form = reactive({
   bikeCode: route.query.bikeCode || ''
 })
+
+const reportForm = reactive({
+  faultType: '',
+  reason: '',
+  endRide: true
+})
+
+const updateUserBalance = (newBalance) => {
+  const userStr = localStorage.getItem('user')
+  if (userStr) {
+    const user = JSON.parse(userStr)
+    user.balance = newBalance
+    localStorage.setItem('user', JSON.stringify(user))
+  }
+}
 
 const rules = {
   bikeCode: [
@@ -235,6 +299,52 @@ const handleStartRide = async () => {
   }
 }
 
+const showReportDialog = () => {
+  reportForm.faultType = ''
+  reportForm.reason = ''
+  reportForm.endRide = true
+  reportDialogVisible.value = true
+}
+
+const handleReportFault = async () => {
+  if (!reportForm.faultType) {
+    ElMessage.warning('请选择故障类型')
+    return
+  }
+  
+  reportLoading.value = true
+  try {
+    const res = await rideApi.reportFault(
+      currentRide.value.bike_code,
+      reportForm.reason,
+      reportForm.endRide
+    )
+    if (res.data.success) {
+      ElMessage.success(res.data.message)
+      reportDialogVisible.value = false
+      
+      if (res.data.data.order_ended) {
+        endResult.value = {
+          order_no: currentRide.value.order_no,
+          duration: currentRide.value.duration,
+          cost: res.data.data.cost || 0,
+          balance: res.data.data.balance
+        }
+        if (res.data.data.balance !== undefined) {
+          updateUserBalance(res.data.data.balance)
+        }
+        endDialogVisible.value = true
+      }
+    } else {
+      ElMessage.error(res.data.message)
+    }
+  } catch (error) {
+    console.error(error)
+  } finally {
+    reportLoading.value = false
+  }
+}
+
 const handleEndRide = async () => {
   try {
     await ElMessageBox.confirm(
@@ -251,6 +361,7 @@ const handleEndRide = async () => {
     const res = await rideApi.end()
     if (res.data.success) {
       endResult.value = res.data.data
+      updateUserBalance(res.data.data.balance)
       endDialogVisible.value = true
     } else {
       ElMessage.error(res.data.message)
@@ -407,6 +518,7 @@ onUnmounted(() => {
   width: 200px;
   height: 50px;
   font-size: 18px;
+  margin: 0 10px;
 }
 
 .end-result {
