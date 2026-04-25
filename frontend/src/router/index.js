@@ -61,6 +61,12 @@ const routes = [
         name: 'AdminUsers',
         component: () => import('../views/admin/UserManagement.vue'),
         meta: { title: '用户管理', requiresAdmin: true }
+      },
+      {
+        path: 'repair-tickets',
+        name: 'AdminRepairTickets',
+        component: () => import('../views/admin/RepairTicketManagement.vue'),
+        meta: { title: '报修工单', requiresAdmin: true }
       }
     ]
   }

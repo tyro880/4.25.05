@@ -43,20 +43,23 @@ export const rideApi = {
   start: (bikeCode) => api.post('/ride/start', { bike_code: bikeCode }),
   getCurrent: () => api.get('/ride/current'),
   end: () => api.post('/ride/end'),
-  reportFault: (bikeCode, reason, endRide) => api.post('/ride/report', { 
+  reportFault: (bikeCode, reason, endRide, faultType) => api.post('/ride/report', { 
     bike_code: bikeCode, 
     reason: reason,
-    end_ride: endRide 
+    end_ride: endRide,
+    fault_type: faultType
   })
 }
 
 export const adminApi = {
   getBikes: () => api.get('/admin/bikes'),
   addBike: (data) => api.post('/admin/bikes', data),
-  markFault: (bikeId) => api.post(`/admin/bikes/${bikeId}/fault`),
+  markFault: (bikeId, data) => api.post(`/admin/bikes/${bikeId}/fault`, data),
   repairBike: (bikeId) => api.post(`/admin/bikes/${bikeId}/repair`),
   getOrders: (params) => api.get('/admin/orders', { params }),
-  getUsers: () => api.get('/admin/users')
+  getUsers: () => api.get('/admin/users'),
+  getRepairTickets: (params) => api.get('/admin/repair-tickets', { params }),
+  resolveRepairTicket: (ticketId, data) => api.post(`/admin/repair-tickets/${ticketId}/resolve`, data)
 }
 
 export default api

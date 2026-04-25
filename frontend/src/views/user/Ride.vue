@@ -310,7 +310,8 @@ const handleReportFault = async () => {
     const res = await rideApi.reportFault(
       currentRide.value.bike_code,
       reportForm.reason,
-      reportForm.endRide
+      reportForm.endRide,
+      reportForm.faultType
     )
     if (res.data.success) {
       ElMessage.success(res.data.message)

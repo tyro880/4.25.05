@@ -130,6 +130,44 @@
         </el-button>
       </template>
     </el-dialog>
+    
+    <el-dialog
+      v-model="showMarkFaultDialog"
+      title="标记车辆故障"
+      width="450px"
+    >
+      <el-form :model="markFaultForm" label-width="80px">
+        <el-form-item label="车辆编号">
+          <el-input :value="currentBike?.bike_code" disabled />
+        </el-form-item>
+        <el-form-item label="故障类型">
+          <el-select v-model="markFaultForm.faultType" placeholder="请选择故障类型" style="width: 100%;">
+            <el-option label="刹车故障" value="brake" />
+            <el-option label="车锁故障" value="lock" />
+            <el-option label="电量不足" value="battery" />
+            <el-option label="车胎问题" value="tire" />
+            <el-option label="其他问题" value="other" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="故障描述">
+          <el-input
+            v-model="markFaultForm.description"
+            type="textarea"
+            :rows="3"
+            placeholder="请详细描述故障情况（可选）"
+            maxlength="500"
+            show-word-limit
+          />
+        </el-form-item>
+      </el-form>
+      
+      <template #footer>
+        <el-button @click="showMarkFaultDialog = false">取消</el-button>
+        <el-button type="warning" :loading="markFaultLoading" @click="submitMarkFault">
+          确认标记
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -142,11 +180,19 @@ const bikes = ref([])
 const loading = ref(false)
 const showAddDialog = ref(false)
 const addLoading = ref(false)
+const showMarkFaultDialog = ref(false)
+const markFaultLoading = ref(false)
+const currentBike = ref(null)
 
 const addForm = reactive({
   bikeCode: '',
   lat: 39.9042,
   lng: 116.4074
+})
+
+const markFaultForm = reactive({
+  faultType: '',
+  description: ''
 })
 
 const formatTime = (timeStr) => {
@@ -221,28 +267,35 @@ const handleAddBike = async () => {
 }
 
 const handleMarkFault = async (bike) => {
+  currentBike.value = bike
+  markFaultForm.faultType = ''
+  markFaultForm.description = ''
+  showMarkFaultDialog.value = true
+}
+
+const submitMarkFault = async () => {
+  if (!markFaultForm.faultType) {
+    ElMessage.warning('请选择故障类型')
+    return
+  }
+  
   try {
-    await ElMessageBox.confirm(
-      `确定要将车辆 ${bike.bike_code} 标记为故障吗？`,
-      '标记故障',
-      {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      }
-    )
-    
-    const res = await adminApi.markFault(bike.id)
+    markFaultLoading.value = true
+    const res = await adminApi.markFault(currentBike.value.id, {
+      fault_type: markFaultForm.faultType,
+      description: markFaultForm.description
+    })
     if (res.data.success) {
-      ElMessage.success('已标记为故障车')
+      ElMessage.success(res.data.message)
+      showMarkFaultDialog.value = false
       fetchBikes()
     } else {
       ElMessage.error(res.data.message)
     }
   } catch (error) {
-    if (error !== 'cancel') {
-      console.error(error)
-    }
+    console.error(error)
+  } finally {
+    markFaultLoading.value = false
   }
 }
 

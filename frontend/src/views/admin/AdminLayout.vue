@@ -31,6 +31,11 @@
           <span>用户管理</span>
         </el-menu-item>
         
+        <el-menu-item index="/admin/repair-tickets">
+          <el-icon><Warning /></el-icon>
+          <span>报修工单</span>
+        </el-menu-item>
+        
         <el-menu-item index="/map">
           <el-icon><ArrowLeft /></el-icon>
           <span>返回用户端</span>
@@ -91,7 +96,8 @@ const pageTitle = computed(() => {
   const titles = {
     '/admin/bikes': '车辆管理',
     '/admin/orders': '订单管理',
-    '/admin/users': '用户管理'
+    '/admin/users': '用户管理',
+    '/admin/repair-tickets': '报修工单'
   }
   return titles[route.path] || '管理后台'
 })

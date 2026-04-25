@@ -50,6 +50,20 @@ class Order(db.Model):
     bike = db.relationship('Bike', backref=db.backref('orders', lazy=True))
 
 
+class RepairTicket(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    bike_id = db.Column(db.Integer, db.ForeignKey('bike.id'), nullable=False)
+    fault_type = db.Column(db.String(50), nullable=False)
+    description = db.Column(db.String(500), default='')
+    status = db.Column(db.String(20), default='pending')
+    remark = db.Column(db.String(500), default='')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    resolved_at = db.Column(db.DateTime)
+    user = db.relationship('User', backref=db.backref('repair_tickets', lazy=True))
+    bike = db.relationship('Bike', backref=db.backref('repair_tickets', lazy=True))
+
+
 def generate_bike_code():
     return ''.join(random.choices(string.digits, k=6))
 
@@ -386,6 +400,7 @@ def report_fault():
     bike_code = data.get('bike_code')
     reason = data.get('reason', '')
     end_ride = data.get('end_ride', False)
+    fault_type = data.get('fault_type', 'other')
     
     if not bike_code:
         return jsonify({'success': False, 'message': '请提供车辆编号'})
@@ -395,6 +410,16 @@ def report_fault():
         return jsonify({'success': False, 'message': '车辆不存在'})
     
     bike.status = 'fault'
+    
+    ticket = RepairTicket(
+        user_id=user_id,
+        bike_id=bike.id,
+        fault_type=fault_type,
+        description=reason,
+        status='pending'
+    )
+    
+    db.session.add(ticket)
     db.session.commit()
     
     if end_ride:
@@ -422,7 +447,7 @@ def report_fault():
                 
                 return jsonify({
                     'success': True,
-                    'message': '报修成功，行程已结束',
+                    'message': '已提交报修，管理员将尽快处理，行程已结束',
                     'data': {
                         'bike_code': bike_code,
                         'order_ended': True,
@@ -433,7 +458,7 @@ def report_fault():
     
     return jsonify({
         'success': True,
-        'message': '报修成功，车辆已标记为故障',
+        'message': '已提交报修，管理员将尽快处理',
         'data': {
             'bike_code': bike_code,
             'order_ended': False
@@ -545,9 +570,23 @@ def admin_mark_fault(bike_id):
         return jsonify({'success': False, 'message': '车辆正在使用中'})
     
     bike.status = 'fault'
+    
+    data = request.get_json()
+    fault_type = data.get('fault_type', 'other')
+    description = data.get('description', '管理员标记故障')
+    
+    ticket = RepairTicket(
+        user_id=user_id,
+        bike_id=bike.id,
+        fault_type=fault_type,
+        description=description,
+        status='pending'
+    )
+    
+    db.session.add(ticket)
     db.session.commit()
     
-    return jsonify({'success': True, 'message': '已标记为故障车'})
+    return jsonify({'success': True, 'message': '已标记为故障车并创建报修工单'})
 
 
 @app.route('/api/admin/bikes/<int:bike_id>/repair', methods=['POST'])
@@ -655,6 +694,79 @@ def admin_get_users():
         })
     
     return jsonify({'success': True, 'data': result})
+
+
+@app.route('/api/admin/repair-tickets', methods=['GET'])
+def admin_get_repair_tickets():
+    user_id = session.get('user_id')
+    if not user_id:
+        return jsonify({'success': False, 'message': '未登录', 'code': 401})
+    
+    user = User.query.get(user_id)
+    if not user.is_admin:
+        return jsonify({'success': False, 'message': '无权限'})
+    
+    status = request.args.get('status')
+    
+    query = RepairTicket.query
+    
+    if status:
+        query = query.filter(RepairTicket.status == status)
+    
+    tickets = query.order_by(RepairTicket.created_at.desc()).all()
+    
+    result = []
+    for ticket in tickets:
+        user_obj = User.query.get(ticket.user_id)
+        bike = Bike.query.get(ticket.bike_id)
+        result.append({
+            'id': ticket.id,
+            'user_id': ticket.user_id,
+            'user_phone': user_obj.phone if user_obj else '',
+            'bike_id': ticket.bike_id,
+            'bike_code': bike.bike_code if bike else '',
+            'fault_type': ticket.fault_type,
+            'description': ticket.description,
+            'status': ticket.status,
+            'remark': ticket.remark,
+            'created_at': ticket.created_at.isoformat() if ticket.created_at else None,
+            'resolved_at': ticket.resolved_at.isoformat() if ticket.resolved_at else None
+        })
+    
+    return jsonify({'success': True, 'data': result})
+
+
+@app.route('/api/admin/repair-tickets/<int:ticket_id>/resolve', methods=['POST'])
+def admin_resolve_ticket(ticket_id):
+    user_id = session.get('user_id')
+    if not user_id:
+        return jsonify({'success': False, 'message': '未登录', 'code': 401})
+    
+    user = User.query.get(user_id)
+    if not user.is_admin:
+        return jsonify({'success': False, 'message': '无权限'})
+    
+    ticket = RepairTicket.query.get(ticket_id)
+    if not ticket:
+        return jsonify({'success': False, 'message': '工单不存在'})
+    
+    if ticket.status == 'resolved':
+        return jsonify({'success': False, 'message': '工单已处理'})
+    
+    data = request.get_json()
+    remark = data.get('remark', '')
+    
+    ticket.status = 'resolved'
+    ticket.remark = remark
+    ticket.resolved_at = get_local_now()
+    
+    bike = Bike.query.get(ticket.bike_id)
+    if bike:
+        bike.status = 'available'
+    
+    db.session.commit()
+    
+    return jsonify({'success': True, 'message': '工单已处理，车辆已恢复可用'})
 
 
 if __name__ == '__main__':
