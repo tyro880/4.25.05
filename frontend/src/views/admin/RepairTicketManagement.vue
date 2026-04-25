@@ -5,10 +5,10 @@
         <div class="card-header">
           <div class="header-left">
             <span>报修工单列表</span>
-            <el-tag type="success" effect="plain">共 {{ tickets.length }} 条</el-tag>
+            <el-tag type="success" effect="plain">共 {{ total }} 条</el-tag>
           </div>
           <div class="header-right">
-            <el-select v-model="filterStatus" placeholder="全部状态" @change="fetchTickets" style="width: 150px;">
+            <el-select v-model="filterStatus" placeholder="全部状态" @change="handleFilterChange" style="width: 150px;">
               <el-option label="全部" value="" />
               <el-option label="待处理" value="pending" />
               <el-option label="已处理" value="resolved" />
@@ -74,6 +74,18 @@
           </template>
         </el-table-column>
       </el-table>
+      
+      <div class="pagination-container">
+        <el-pagination
+          v-model:current-page="page"
+          v-model:page-size="limit"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          layout="total, sizes, prev, pager, next, jumper"
+          @size-change="fetchTickets"
+          @current-change="fetchTickets"
+        />
+      </div>
     </el-card>
     
     <el-dialog
@@ -129,6 +141,9 @@ import { adminApi } from '../../api'
 const tickets = ref([])
 const loading = ref(false)
 const filterStatus = ref('')
+const page = ref(1)
+const limit = ref(10)
+const total = ref(0)
 const resolveDialogVisible = ref(false)
 const resolveLoading = ref(false)
 const currentTicket = ref(null)
@@ -179,16 +194,28 @@ const getStatusText = (status) => {
 const fetchTickets = async () => {
   loading.value = true
   try {
-    const params = filterStatus.value ? { status: filterStatus.value } : {}
+    const params = {
+      page: page.value,
+      limit: limit.value
+    }
+    if (filterStatus.value) {
+      params.status = filterStatus.value
+    }
     const res = await adminApi.getRepairTickets(params)
     if (res.data.success) {
-      tickets.value = res.data.data
+      tickets.value = res.data.data.list
+      total.value = res.data.data.total
     }
   } catch (error) {
     console.error(error)
   } finally {
     loading.value = false
   }
+}
+
+const handleFilterChange = () => {
+  page.value = 1
+  fetchTickets()
 }
 
 const showResolveDialog = (ticket) => {
@@ -266,5 +293,11 @@ onMounted(() => {
   font-weight: 600;
   color: #67C23A;
   letter-spacing: 2px;
+}
+
+.pagination-container {
+  margin-top: 20px;
+  display: flex;
+  justify-content: flex-end;
 }
 </style>

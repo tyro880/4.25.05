@@ -707,13 +707,22 @@ def admin_get_repair_tickets():
         return jsonify({'success': False, 'message': '无权限'})
     
     status = request.args.get('status')
+    page = request.args.get('page', 1, type=int)
+    limit = request.args.get('limit', 10, type=int)
+    
+    if page < 1:
+        page = 1
+    if limit < 1:
+        limit = 10
     
     query = RepairTicket.query
     
     if status:
         query = query.filter(RepairTicket.status == status)
     
-    tickets = query.order_by(RepairTicket.created_at.desc()).all()
+    total = query.count()
+    
+    tickets = query.order_by(RepairTicket.created_at.desc()).offset((page - 1) * limit).limit(limit).all()
     
     result = []
     for ticket in tickets:
@@ -733,7 +742,15 @@ def admin_get_repair_tickets():
             'resolved_at': ticket.resolved_at.isoformat() if ticket.resolved_at else None
         })
     
-    return jsonify({'success': True, 'data': result})
+    return jsonify({
+        'success': True,
+        'data': {
+            'list': result,
+            'total': total,
+            'page': page,
+            'limit': limit
+        }
+    })
 
 
 @app.route('/api/admin/repair-tickets/<int:ticket_id>/resolve', methods=['POST'])
@@ -746,27 +763,43 @@ def admin_resolve_ticket(ticket_id):
     if not user.is_admin:
         return jsonify({'success': False, 'message': '无权限'})
     
-    ticket = RepairTicket.query.get(ticket_id)
-    if not ticket:
-        return jsonify({'success': False, 'message': '工单不存在'})
-    
-    if ticket.status == 'resolved':
-        return jsonify({'success': False, 'message': '工单已处理'})
-    
-    data = request.get_json()
-    remark = data.get('remark', '')
-    
-    ticket.status = 'resolved'
-    ticket.remark = remark
-    ticket.resolved_at = get_local_now()
-    
-    bike = Bike.query.get(ticket.bike_id)
-    if bike:
-        bike.status = 'available'
-    
-    db.session.commit()
-    
-    return jsonify({'success': True, 'message': '工单已处理，车辆已恢复可用'})
+    try:
+        ticket = RepairTicket.query.get(ticket_id)
+        if not ticket:
+            return jsonify({'success': False, 'message': '工单不存在'})
+        
+        if ticket.status == 'resolved':
+            return jsonify({'success': False, 'message': '工单已处理'})
+        
+        data = request.get_json()
+        remark = data.get('remark', '')
+        
+        ticket.status = 'resolved'
+        ticket.remark = remark
+        ticket.resolved_at = get_local_now()
+        
+        bike = Bike.query.get(ticket.bike_id)
+        if bike:
+            active_order = Order.query.filter_by(
+                bike_id=bike.id,
+                status='active'
+            ).first()
+            
+            if active_order:
+                db.session.commit()
+                return jsonify({
+                    'success': True,
+                    'message': '工单已处理，车辆正在使用中，请等待用户结束行程'
+                })
+            
+            bike.status = 'available'
+        
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': '工单已处理，车辆已恢复可用'})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'处理失败：{str(e)}'})
 
 
 if __name__ == '__main__':
