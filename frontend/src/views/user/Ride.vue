@@ -203,7 +203,9 @@ import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { rideApi } from '../../api'
+import { useStore } from '../../store'
 
+const store = useStore()
 const route = useRoute()
 const formRef = ref(null)
 const loading = ref(false)
@@ -224,15 +226,6 @@ const reportForm = reactive({
   reason: '',
   endRide: true
 })
-
-const updateUserBalance = (newBalance) => {
-  const userStr = localStorage.getItem('user')
-  if (userStr) {
-    const user = JSON.parse(userStr)
-    user.balance = newBalance
-    localStorage.setItem('user', JSON.stringify(user))
-  }
-}
 
 const rules = {
   bikeCode: [
@@ -331,7 +324,8 @@ const handleReportFault = async () => {
           balance: res.data.data.balance
         }
         if (res.data.data.balance !== undefined) {
-          updateUserBalance(res.data.data.balance)
+          store.updateBalance(res.data.data.balance)
+          await store.fetchUserInfo()
         }
         endDialogVisible.value = true
       }
@@ -361,7 +355,8 @@ const handleEndRide = async () => {
     const res = await rideApi.end()
     if (res.data.success) {
       endResult.value = res.data.data
-      updateUserBalance(res.data.data.balance)
+      store.updateBalance(res.data.data.balance)
+      await store.fetchUserInfo()
       endDialogVisible.value = true
     } else {
       ElMessage.error(res.data.message)

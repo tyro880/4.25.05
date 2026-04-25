@@ -615,8 +615,8 @@ def admin_get_orders():
     today_end = today_start + timedelta(days=1)
     
     today_orders = Order.query.filter(
-        Order.start_time >= today_start,
-        Order.start_time < today_end,
+        Order.end_time >= today_start,
+        Order.end_time < today_end,
         Order.status == 'completed'
     ).all()
     today_income = sum(order.cost for order in today_orders)

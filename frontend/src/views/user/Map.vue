@@ -184,7 +184,7 @@ const startRefreshTimer = () => {
   refreshTimer = setInterval(() => {
     fetchBikes()
     checkCurrentRide()
-  }, 5000)
+  }, 2000)
 }
 
 const stopRefreshTimer = () => {

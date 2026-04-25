@@ -75,25 +75,17 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onActivated, watch } from 'vue'
+import { computed, onMounted, onActivated } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { userApi } from '../../api'
+import { useStore } from '../../store'
 
+const store = useStore()
 const route = useRoute()
 const router = useRouter()
 
-const user = ref(JSON.parse(localStorage.getItem('user') || 'null'))
-
-watch(
-  () => localStorage.getItem('user'),
-  (newVal) => {
-    if (newVal) {
-      user.value = JSON.parse(newVal)
-    }
-  },
-  { immediate: true }
-)
+const user = computed(() => store.state.user)
 
 const activeMenu = computed(() => route.path)
 
@@ -106,18 +98,6 @@ const pageTitle = computed(() => {
   return titles[route.path] || '首页'
 })
 
-const fetchUserInfo = async () => {
-  try {
-    const res = await userApi.getInfo()
-    if (res.data.success) {
-      user.value = res.data.data
-      localStorage.setItem('user', JSON.stringify(res.data.data))
-    }
-  } catch (error) {
-    console.error(error)
-  }
-}
-
 const handleCommand = (command) => {
   if (command === 'profile') {
     router.push('/profile')
@@ -129,7 +109,7 @@ const handleCommand = (command) => {
     }).then(async () => {
       try {
         await userApi.logout()
-        localStorage.removeItem('user')
+        store.logout()
         ElMessage.success('已退出登录')
         router.push('/login')
       } catch (error) {
@@ -140,11 +120,11 @@ const handleCommand = (command) => {
 }
 
 onMounted(() => {
-  fetchUserInfo()
+  store.fetchUserInfo()
 })
 
 onActivated(() => {
-  fetchUserInfo()
+  store.fetchUserInfo()
 })
 </script>
 

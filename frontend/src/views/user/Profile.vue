@@ -141,21 +141,14 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, onActivated, watch } from 'vue'
+import { ref, reactive, computed, onMounted, onActivated } from 'vue'
 import { ElMessage } from 'element-plus'
 import { userApi } from '../../api'
+import { useStore } from '../../store'
 
-const user = ref(JSON.parse(localStorage.getItem('user') || 'null'))
+const store = useStore()
 
-watch(
-  () => localStorage.getItem('user'),
-  (newVal) => {
-    if (newVal) {
-      user.value = JSON.parse(newVal)
-    }
-  },
-  { immediate: true }
-)
+const user = computed(() => store.state.user)
 const orders = ref([])
 const loading = ref(false)
 const rechargeDialogVisible = ref(false)
@@ -175,18 +168,6 @@ const formatTime = (timeStr) => {
     hour: '2-digit',
     minute: '2-digit'
   })
-}
-
-const fetchUserInfo = async () => {
-  try {
-    const res = await userApi.getInfo()
-    if (res.data.success) {
-      user.value = res.data.data
-      localStorage.setItem('user', JSON.stringify(res.data.data))
-    }
-  } catch (error) {
-    console.error(error)
-  }
 }
 
 const fetchOrders = async () => {
@@ -210,7 +191,7 @@ const handleRecharge = async () => {
     if (res.data.success) {
       ElMessage.success(`充值成功！已充值 ¥${rechargeForm.amount}`)
       rechargeDialogVisible.value = false
-      fetchUserInfo()
+      await store.fetchUserInfo()
       fetchOrders()
     } else {
       ElMessage.error(res.data.message)
@@ -223,12 +204,12 @@ const handleRecharge = async () => {
 }
 
 onMounted(() => {
-  fetchUserInfo()
+  store.fetchUserInfo()
   fetchOrders()
 })
 
 onActivated(() => {
-  fetchUserInfo()
+  store.fetchUserInfo()
   fetchOrders()
 })
 </script>
